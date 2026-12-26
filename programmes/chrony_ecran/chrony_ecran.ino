@@ -263,7 +263,7 @@ void setup() {
 #endif
    exio(0, false); relais(false);
   exio(LCD_RST, false); delay(20); exio(LCD_RST, true); delay(50);
-  Serial.printf("\nChrony ecran 0.9   extension %s   PSRAM %u Ko\n", ext ? "ok" : "ABSENTE", (unsigned)(ESP.getPsramSize() / 1024));
+  Serial.printf("\nChrony ecran 0.9.1   extension %s   PSRAM %u Ko\n", ext ? "ok" : "ABSENTE", (unsigned)(ESP.getPsramSize() / 1024));
   memo.begin("chrony"); boutonConnu = memo.getBool("bouton", false); Reglages lu; if (memo.getBytesLength("r") == sizeof(lu)) { memo.getBytes("r", &lu, sizeof(lu)); if (lu.version == e.r.version) e.r = lu; }
   static Parc pl; if (memo.getBytesLength("lanceurs") == sizeof(pl)) { memo.getBytes("lanceurs", &pl, sizeof(pl)); if (valide(pl)) e.p = pl; }
   static Carnet cl; if (memo.getBytesLength("series") == sizeof(cl)) { memo.getBytes("series", &cl, sizeof(cl)); if (valide(cl)) e.c = cl; }

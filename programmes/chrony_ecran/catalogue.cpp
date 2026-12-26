@@ -2,7 +2,7 @@
 #include <stdio.h>
 #define M(n) n, sizeof(n) / sizeof(n[0])
 #define L(x, ...) static const char *const x[] = {__VA_ARGS__};
-L(luxe, "Luxe", "Luxe 1.5", "Luxe 2.0", "Luxe OLED", "Luxe ICE", "Luxe X", "Luxe TM40", "Luxe IDOL", "Luxe AIRE")
+L(luxe, "Luxe", "Luxe 1.5", "Luxe 2.0", "Luxe 2.0 OLED", "Luxe ICE", "Luxe X", "Luxe TM40", "Luxe IDOL", "Luxe AIRE")
 L(eclipse, "CS1", "CS2", "CS2 Pro", "CS3", "CS3 Pro", "Geo 4", "Geo R5", "LV1.6", "LV2", "Gtek 170R", "Gtek 180R", "Etha 2", "Etha 3", "Etha 3M", "EMEK 100", "EMF100", "EMF200")
 L(dye, "DM14", "DM15", "M2", "M3s", "M3+", "DSR", "DSR+", "DSR Pro", "Rize", "Rize CZR", "Rize MaXXed", "MXR", "DAM")
 L(empire, "Mini", "Mini GS", "Axe", "Axe 2.0", "Axe Pro", "Vanquish", "Syx")

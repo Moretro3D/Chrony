@@ -16,6 +16,7 @@ h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;
 header{background:#0d0a12 url(chrony.jpg) 60% 45%/cover;min-height:min(62vh,540px);display:flex;align-items:flex-end;color:#fff}
 header>div{width:100%;padding:120px max(5vw,20px) 32px;background:linear-gradient(transparent,#0d0a12e6)}
 h1{font-size:clamp(44px,8vw,76px)}header p{margin:8px 0 0;max-width:46ch}
+nav{display:flex;gap:8px;background:#0d0a12;padding:12px max(5vw,20px)}nav a{color:#fff;font-weight:600;text-decoration:none;padding:10px 20px;border-radius:12px;min-height:48px;display:flex;align-items:center}nav a:hover{background:#2d2739}nav a[aria-current]{background:#fff;color:#17131f}nav a:focus-visible{outline:4px solid #8f78ff;outline-offset:2px}
 main{max-width:1120px;margin:auto;padding:36px max(5vw,20px) 60px}
 .alerte{display:none;background:var(--jaune);border-radius:12px;padding:14px 18px;margin:0 0 28px}.alerte.on{display:block}
 .deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px}
@@ -29,12 +30,13 @@ section{margin-top:48px}ol,ul{margin:14px 0 0;padding-left:1.3em;max-width:70ch}
 </style>
 </head>
 <body>
+<nav aria-label="Pages"><a href="./" aria-current="page">Installer</a><a href="presentation.html">Présentation</a></nav>
 <header><div><h1>Installer le chrony</h1><p>Branche la carte en USB, choisis son programme, et c'est parti. La même page sert pour les mises à jour.</p></div></header>
 <main>
 <p class="alerte" id="alerte">Ce navigateur ne sait pas parler à l'USB. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b>, sur un ordinateur.</p>
 <div class="deux">
-<div class="carte"><h2>L'écran</h2><p>La grande carte Waveshare 5 pouces, avec la prise USB-C.</p><p class="v">Version 0.9 : lanceurs, carnet, carte SD, recherche des réglages.</p>
-<esp-web-install-button manifest="ecran.json?v=0.9"><button slot="activate">Installer sur l'écran</button><span slot="unsupported"></span><span slot="not-allowed">Cette page doit être ouverte en https.</span></esp-web-install-button></div>
+<div class="carte"><h2>L'écran</h2><p>La grande carte Waveshare 5 pouces, avec la prise USB-C.</p><p class="v">Version 0.9.1 : lanceurs, carnet, carte SD, recherche des réglages.</p>
+<esp-web-install-button manifest="ecran.json?v=0.9.1"><button slot="activate">Installer sur l'écran</button><span slot="unsupported"></span><span slot="not-allowed">Cette page doit être ouverte en https.</span></esp-web-install-button></div>
 <div class="carte"><h2>Le radar</h2><p>La petite carte ESP32-S3, avant de la fermer dans le boîtier.</p><p class="v">Version 0.3 : pas encore essayée avec un vrai radar.</p>
 <esp-web-install-button manifest="radar.json?v=0.3"><button slot="activate">Installer sur le radar</button><span slot="unsupported"></span><span slot="not-allowed">Cette page doit être ouverte en https.</span></esp-web-install-button></div>
 </div>

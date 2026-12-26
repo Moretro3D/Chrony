@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chrony paintball, présentation</title>
+<meta name="description" content="Le chrony paintball Moretro3D en vidéo : choix du lanceur, tir, vitesse verte, jaune ou rouge, météo et carnet.">
+<link rel="icon" href="logo.png">
+<style>
+@font-face{font-family:Barlow;font-weight:500;src:url(polices/Barlow-Medium.woff2)}
+@font-face{font-family:Barlow;font-weight:600 700;src:url(polices/Barlow-SemiBold.woff2)}
+@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(polices/BarlowCondensed-Bold.woff2)}
+:root{--encre:#17131f;--doux:#5c5568;--panneau:#f1eef5;--vert:#2fd06b;--jaune:#ffe066}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--encre);font:500 18px/1.5 Barlow,Arial,sans-serif}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0}
+header{background:#0d0a12}header video{display:block;width:100%;height:auto;aspect-ratio:16/9;max-height:78vh;background:#0d0a12;object-fit:contain}
+h1{font-size:clamp(44px,7vw,68px)}.intro{margin:8px 0 28px;max-width:56ch}
+nav{display:flex;gap:8px;background:#0d0a12;padding:12px max(5vw,20px)}nav a{color:#fff;font-weight:600;text-decoration:none;padding:10px 20px;border-radius:12px;min-height:48px;display:flex;align-items:center}nav a:hover{background:#2d2739}nav a[aria-current]{background:#fff;color:#17131f}nav a:focus-visible{outline:4px solid #8f78ff;outline-offset:2px}
+main{max-width:1120px;margin:auto;padding:36px max(5vw,20px) 60px}
+h2{font-size:34px;margin-bottom:8px}.carte p{margin:0 0 14px}.v{color:var(--doux);font-size:16px}
+section{margin-top:48px}.trois{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px;margin-top:18px}
+figure{margin:0}figure img{display:block;width:100%;height:auto;border-radius:10px;outline:6px solid var(--encre)}figcaption{margin-top:16px}figcaption b{display:block;font-size:20px}.ex{color:var(--doux);font-size:16px;margin:18px 0 0}
+</style>
+</head>
+<body>
+<nav aria-label="Pages"><a href="./">Installer</a><a href="presentation.html" aria-current="page">Présentation</a></nav>
+<header><video id="film" src="chrony.mp4" poster="affiche.jpg" width="1280" height="720" muted loop playsinline controls preload="metadata" aria-label="Présentation du chrony : choix du lanceur, canon posé sur le V, tir, puis vitesse en vert, jaune et rouge"></video></header>
+<main>
+<h1>Chrony paintball</h1>
+<p class="intro">Tu poses le canon sur le V, tu tires, et la vitesse s'affiche.</p>
+<section><h2>Choisis ton lanceur</h2><div class="trois">
+<figure><img src="images/marque.png" width="1024" height="600" loading="lazy" alt="Liste des marques de lanceurs"><figcaption><b>La marque</b>15 marques, ou un autre nom à écrire toi-même.</figcaption></figure>
+<figure><img src="images/modele.png" width="1024" height="600" loading="lazy" alt="Liste des modèles Luxe"><figcaption><b>Le modèle</b>Jusqu'à 6 lanceurs, chacun avec son carnet.</figcaption></figure>
+<figure><img src="images/canon.png" width="1024" height="600" loading="lazy" alt="Réglage du canon : modèle, longueur et diamètre"><figcaption><b>Le canon</b>D'origine ou d'une autre marque, avec sa taille.</figcaption></figure>
+</div></section>
+<section><h2>Tu sais tout de suite si c'est bon</h2><div class="trois">
+<figure><img src="images/vert.png" width="1024" height="600" loading="lazy" alt="Écran vert, 286 fps, sous la limite"><figcaption><b>Vert : sous la limite</b>Tu es dans la limite du terrain.</figcaption></figure>
+<figure><img src="images/jaune.png" width="1024" height="600" loading="lazy" alt="Écran jaune, 296 fps, trop près de la limite"><figcaption><b>Jaune : trop près</b>Il te reste moins de 2 % de marge.</figcaption></figure>
+<figure><img src="images/rouge.png" width="1024" height="600" loading="lazy" alt="Écran rouge, 307 fps, trop rapide"><figcaption><b>Rouge : trop haut</b>Baisse le lanceur avant de jouer.</figcaption></figure>
+</div><p class="ex">Tu règles la limite de ton terrain dans Réglages.</p></section>
+<section><h2>Il tient compte de la météo</h2><div class="trois">
+<figure><img src="images/meteo.png" width="1024" height="600" loading="lazy" alt="Page météo : 12 °C, 64 % d'humidité, 1013 hPa et vitesse estimée de 0 à 40 mètres"><figcaption><b>La météo du terrain</b>Température, humidité et pression, avec la vitesse estimée en vol.</figcaption></figure>
+<figure><img src="images/carnet.png" width="1024" height="600" loading="lazy" alt="Carnet avec cinq séries datées et leur météo"><figcaption><b>Le carnet</b>Chaque série est gardée avec sa date et sa météo, aussi sur carte SD.</figcaption></figure>
+<figure><img src="images/retrouve.png" width="1024" height="600" loading="lazy" alt="Écran vert avec le message Réglage retrouvé"><figcaption><b>Le réglage retrouvé</b>Au troisième tir, il cherche un réglage validé qui ressemble.</figcaption></figure>
+</div><p class="ex">Images de synthèse, valeurs d'exemple. La météo ne change pas la vitesse mesurée.</p></section>
+</main>
+<script>const film=document.getElementById('film');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)film.play().catch(()=>{});</script>
+</body>
+</html>

@@ -379,7 +379,7 @@ static void pageReglages(lv_obj_t *p) {
   reg(p, y, "Affichage"); bouton(p, 626, y, 120, "Clair", ACT(A_MODE, 0), !r.sombre); bouton(p, 756, y, 130, "Sombre", ACT(A_MODE, 1), r.sombre); y += 73;
   reg(p, y, "Date"); bouton(p, 676, y, 210, E->maintenant ? quand(E->maintenant) : "À régler", ACT(A_PAGE, P_DATE)); y += 73;
   reg(p, y, "Correction face au chrony de référence"); snprintf(t, 48, "%s%s %%", r.correction > 0 ? "+" : "", nb(r.correction, 1)); pas(p, y, t, A_CORR); y += 73;
-  txt(p, &f19, E->memoireKo ? ROUGE : cDoux, E->memoireKo ? "Mémoire en défaut : les séries ne sont plus enregistrées" : "Version 0.9", LV_ALIGN_TOP_LEFT, 26, y + 4);
+  txt(p, &f19, E->memoireKo ? ROUGE : cDoux, E->memoireKo ? "Mémoire en défaut : les séries ne sont plus enregistrées" : "Version 0.9.1", LV_ALIGN_TOP_LEFT, 26, y + 4);
   txt(p, &f19, E->carte == 2 ? ROUGE : cDoux, E->carte == 1 ? "Carte SD : copie à chaque série" : E->carte ? "Carte SD : erreur, vérifie-la" : "Carte SD : absente, mémoire interne seule", LV_ALIGN_TOP_LEFT, 26, y + 32); bouton(p, 546, y, 170, "Lire la carte", ACT(A_CARTE, 0)); bouton(p, 726, y, 160, "Éteindre", ACT(A_ETEINDRE, 0));
 }
 static void ecranCharge() {
