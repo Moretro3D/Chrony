@@ -1,0 +1,28 @@
+name: Page d'installation du chrony
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: "chrony-pages"
+  cancel-in-progress: true
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verifier que tous les fichiers sont la
+        run: python3 verifier.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+      - id: page
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installer le chrony</title>
+<meta name="description" content="Installe ou mets à jour le chrony paintball Moretro3D par USB, depuis Chrome ou Edge.">
+<link rel="icon" href="logo.png">
+<style>
+@font-face{font-family:Barlow;font-weight:500;src:url(polices/Barlow-Medium.woff2)}
+@font-face{font-family:Barlow;font-weight:600 700;src:url(polices/Barlow-SemiBold.woff2)}
+@font-face{font-family:"Barlow Condensed";font-weight:700;src:url(polices/BarlowCondensed-Bold.woff2)}
+:root{--encre:#17131f;--doux:#5c5568;--panneau:#f1eef5;--vert:#2fd06b;--jaune:#ffe066}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--encre);font:500 18px/1.5 Barlow,Arial,sans-serif}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0}
+header{background:#0d0a12 url(chrony.jpg) 60% 45%/cover;min-height:min(62vh,540px);display:flex;align-items:flex-end;color:#fff}
+header>div{width:100%;padding:120px max(5vw,20px) 32px;background:linear-gradient(transparent,#0d0a12e6)}
+h1{font-size:clamp(44px,8vw,76px)}header p{margin:8px 0 0;max-width:46ch}
+main{max-width:1120px;margin:auto;padding:36px max(5vw,20px) 60px}
+.alerte{display:none;background:var(--jaune);border-radius:12px;padding:14px 18px;margin:0 0 28px}.alerte.on{display:block}
+.deux{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px}
+.carte{background:var(--panneau);border-radius:16px;padding:26px;display:flex;flex-direction:column}
+h2{font-size:34px;margin-bottom:8px}.carte p{margin:0 0 14px}.v{color:var(--doux);font-size:16px}
+.carte esp-web-install-button{margin-top:auto}
+button{font:600 19px Barlow,Arial,sans-serif;min-height:56px;padding:0 26px;border:0;border-radius:12px;background:var(--encre);color:#fff;cursor:pointer;width:100%}
+button:hover{background:#2d2739}button:focus-visible{outline:4px solid #6b4dff;outline-offset:3px}
+section{margin-top:48px}ol,ul{margin:14px 0 0;padding-left:1.3em;max-width:70ch}li{margin:0 0 10px}
+.note{background:var(--jaune);border-radius:12px;padding:16px 20px;max-width:76ch;margin:18px 0 0}
+</style>
+</head>
+<body>
+<header><div><h1>Installer le chrony</h1><p>Branche la carte en USB, choisis son programme, et c'est parti. La même page sert pour les mises à jour.</p></div></header>
+<main>
+<p class="alerte" id="alerte">Ce navigateur ne sait pas parler à l'USB. Ouvre cette page dans <b>Chrome</b> ou <b>Edge</b>, sur un ordinateur.</p>
+<div class="deux">
+<div class="carte"><h2>L'écran</h2><p>La grande carte Waveshare 5 pouces, avec la prise USB-C.</p><p class="v">Version 0.9 : lanceurs, carnet, carte SD, recherche des réglages.</p>
+<esp-web-install-button manifest="ecran.json?v=0.9"><button slot="activate">Installer sur l'écran</button><span slot="unsupported"></span><span slot="not-allowed">Cette page doit être ouverte en https.</span></esp-web-install-button></div>
+<div class="carte"><h2>Le radar</h2><p>La petite carte ESP32-S3, avant de la fermer dans le boîtier.</p><p class="v">Version 0.3 : pas encore essayée avec un vrai radar.</p>
+<esp-web-install-button manifest="radar.json?v=0.3"><button slot="activate">Installer sur le radar</button><span slot="unsupported"></span><span slot="not-allowed">Cette page doit être ouverte en https.</span></esp-web-install-button></div>
+</div>
+<section><h2>Comment faire</h2><ol>
+<li>Branche une seule carte à la fois, avec un câble USB qui passe les données.</li>
+<li>Touche son bouton d'installation et choisis le port qui apparaît.</li>
+<li>Laisse la page ouverte jusqu'à la fin, quelques minutes au plus.</li>
+<li>Débranche, rebranche : la carte démarre avec le nouveau programme.</li></ol>
+<p class="note"><b>Mise à jour :</b> si la page propose d'effacer la mémoire (« Erase device »), ne coche rien. Tes lanceurs, tes séries et tes réglages restent en place. Coche seulement pour repartir de zéro.</p></section>
+<section><h2>Si ça coince</h2><ul>
+<li><b>Aucun port n'apparaît :</b> essaie un autre câble. Sinon, maintiens BOOT, appuie une fois sur RESET, relâche BOOT, puis recommence.</li>
+<li><b>Tu t'es trompé de carte :</b> rien n'est cassé. La carte s'arrête d'elle-même, réinstalle simplement le bon programme.</li>
+<li><b>L'écran reste noir :</b> débranche tout, attends 10 secondes, puis rebranche.</li>
+<li><b>La petite carte est déjà dans le boîtier :</b> éteins le chrony et ôte le fusible avant de brancher son USB. Jamais deux alimentations en même temps.</li></ul></section>
+<section><h2>La carte SD</h2><p style="max-width:70ch">Formate-la en FAT32 et glisse-la dans le lecteur de l'écran avant de l'allumer. Il n'y a rien à copier dessus : le chrony crée ses fichiers tout seul.</p></section>
+</main>
+<script type="module" src="esp-web-tools/install-button.js"></script>
+<script>if(!('serial' in navigator))document.getElementById('alerte').classList.add('on')</script>
+</body>
+</html>
