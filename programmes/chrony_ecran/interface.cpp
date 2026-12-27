@@ -10,8 +10,10 @@ static Etat *E; static void (*fChange)(), (*fEteindre)(), (*fDate)(uint32_t), (*
 static lv_obj_t *racine, *age; static int feuille = 0, fiche = 0, serie = -1; static bool sur = false, maj = true; static char saisie[20];
 static bool chCanon = false; static int chMarque = 0;
 #define C(x) lv_color_hex(x)
-static const uint32_t ENCRE = 0x17131F, VERT = 0x2FD06B, JAUNE = 0xFFD21F, ROUGE = 0xC90F35;
-static uint32_t cFond, cTexte, cDoux, cPanneau;
+// La dalle affiche 24 images par seconde : une grande surface dont un canal vaut 16 a 110 environ scintille.
+// Les grands fonds sombres restent donc entre 0 et 12 et se separent par des traits fins ; textes et petits dessins sont libres.
+static const uint32_t ENCRE = 0x080408, VERT = 0x2FD06B, JAUNE = 0xFFD21F, ROUGE = 0xC90F35;
+static uint32_t cFond, cTexte, cDoux, cPanneau, cTrait;
 
 enum Page { P_TIR, P_SERIES, P_BILLE, P_METEO, P_REGLAGES, P_AIDE, P_CARNET, P_DETAIL, P_LANCEURS, P_FICHE, P_NOM, P_DATE, P_MARQUE, P_MODELE, P_CANON };
 enum Action { A_PAGE, A_NEUVE, A_CHOISIR, A_SUPPR, A_CAL, A_MASSE, A_LIMITE, A_UNITE, A_MODE, A_CORR, A_ETEINDRE, A_VIS, A_VISE, A_RETIRER, A_FEUILLE, A_APPLIQUE,
@@ -94,6 +96,7 @@ static void surClic(lv_event_t *ev) { clic(ev); lv_async_call(clicDiffere, NULL)
 static lv_obj_t *boite(lv_obj_t *p, int x, int y, int w, int h, uint32_t c, int r = 0) {
   lv_obj_t *o = lv_obj_create(p); lv_obj_remove_style_all(o); lv_obj_set_pos(o, x, y); lv_obj_set_size(o, w, h);
   lv_obj_set_style_bg_color(o, C(c), 0); lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0); lv_obj_set_style_radius(o, r, 0);
+  if (E->r.sombre && c == cPanneau) { lv_obj_set_style_outline_width(o, 2, 0); lv_obj_set_style_outline_pad(o, -2, 0); lv_obj_set_style_outline_color(o, C(cTrait), 0); }   // contour trace a l'interieur
   lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE); return o;
 }
 static void agit(lv_obj_t *o, void *a) { lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE); lv_obj_add_event_cb(o, surClic, LV_EVENT_CLICKED, a); lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED); }
@@ -123,10 +126,10 @@ static void pile(lv_obj_t *p, lv_align_t al, int x, int y, int w, int h, int e) 
 static void menu() {
   static const lv_img_dsc_t *IC[5] = {&ic_tir, &ic_series, &ic_bille, &ic_meteo, &ic_reglages};
   static const char *NOM[5] = {"Tir", "Séries", "Bille", "Météo", "Réglages"};
-  uint32_t fond = E->r.sombre ? 0x0B0910 : ENCRE; lv_obj_t *m = boite(racine, 0, 0, 112, 600, fond);
+  uint32_t fond = E->r.sombre ? cFond : ENCRE; lv_obj_t *m = boite(racine, 0, 0, 112, 600, fond); if (E->r.sombre) boite(m, 110, 0, 2, 600, cTrait);
   bool bat = E->batterie; int h = bat ? 98 : 110;
   for (int i = 0; i < 5; i++) {
-    bool on = E->page == i || (i == 1 && E->page >= P_AIDE && E->page <= P_DETAIL) || (i == 4 && E->page >= P_LANCEURS); uint32_t bg = on ? (E->r.sombre ? 0x2D2739 : 0xFFFFFF) : fond, c = on ? (E->r.sombre ? 0xFFFFFF : ENCRE) : 0xCFC8DB;
+    bool on = E->page == i || (i == 1 && E->page >= P_AIDE && E->page <= P_DETAIL) || (i == 4 && E->page >= P_LANCEURS); uint32_t bg = on ? (E->r.sombre ? cPanneau : 0xFFFFFF) : fond, c = on ? (E->r.sombre ? 0xFFFFFF : ENCRE) : 0xCFC8DB;
     lv_obj_t *b = boite(m, 8, 8 + i * (h + 6), 96, h, bg, 12); agit(b, ACT(A_PAGE, i));
     image(b, IC[i], c, LV_ALIGN_CENTER, 0, -14); txt(b, &f19, c, NOM[i], LV_ALIGN_CENTER, 0, 22);
   }
@@ -137,7 +140,7 @@ static void menu() {
 }
 
 static void ligne(lv_obj_t *p, int y, const char *n, const char *v) {
-  txt(p, &f19, cDoux, n, LV_ALIGN_TOP_LEFT, 22, y + 48); txt(p, &f44, cTexte, v, LV_ALIGN_TOP_RIGHT, -22, y + 33); boite(p, 22, y + 120, 246, 2, cPanneau);
+  txt(p, &f19, cDoux, n, LV_ALIGN_TOP_LEFT, 22, y + 48); txt(p, &f44, cTexte, v, LV_ALIGN_TOP_RIGHT, -22, y + 33); boite(p, 22, y + 120, 246, 2, cTrait);
 }
 // Age du dernier tir : si un tir n'est pas vu, on le remarque tout de suite
 static void texteAge() {
@@ -157,16 +160,17 @@ static void trouvaille(lv_obj_t *z) {
   if (bt) { snprintf(a, 80, "Réglage qui ressemble : vis sur %s", signe(o.vis)); snprintf(b, 96, "%s : %s %s%s", quand(o.date), vm, unite(), air); if (!o.date) snprintf(b, 96, "Série %d : %s %s%s", o.n, vm, unite(), air); }
   else if (k.quoi == Ressemble::PAREIL) { snprintf(a, 80, "Réglage retrouvé, garde la vis sur %s", signe(o.vis)); snprintf(b, 96, "Comme %s : %s %s%s", jour, vm, unite(), air); }
   else { snprintf(a, 80, "%s %s %s que d'habitude", ec, unite(), sens); snprintf(b, 96, "Même réglage que %s : vérifie vis et billes", jour); }
-  lv_obj_t *c = boite(z, 28, 76, 566, 74, E->r.sombre ? 0x2D2739 : ENCRE, 12); txt(c, &f22, 0xFFFFFF, a, LV_ALIGN_TOP_LEFT, 16, 8); txt(c, &f19, 0xD6CFE2, b, LV_ALIGN_TOP_LEFT, 16, 40);
+  lv_obj_t *c = boite(z, 28, 76, 566, 74, E->r.sombre ? cPanneau : ENCRE, 12); txt(c, &f22, 0xFFFFFF, a, LV_ALIGN_TOP_LEFT, 16, 8); txt(c, &f19, 0xD6CFE2, b, LV_ALIGN_TOP_LEFT, 16, 40);
   if (bt) { lv_obj_t *o2 = boite(c, 442, 10, 114, 54, 0xFFE066, 10); agit(o2, ACT(A_TROUVE, k.note)); txt(o2, &f22, ENCRE, "C'est fait", LV_ALIGN_CENTER, 0, 0); }
 }
 static void pageTir(lv_obj_t *p) {
   bool tir = E->nb > 0 && !E->douteuse, attente = !E->radar; float v = tir ? vitesse(*E, E->nb - 1) : 0;
   int etat = !tir || attente ? 0 : trop(*E, v) ? 3 : limiteProche(*E, v) ? 2 : 1;
   static const uint32_t CF[4] = {0xD6CFE2, VERT, JAUNE, ROUGE}; bool s = E->r.sombre;
-  uint32_t fond = etat == 3 ? ROUGE : s ? ENCRE : CF[etat], enc = etat == 3 ? 0xFFFFFF : s ? (etat ? CF[etat] : 0xB9B1C7) : ENCRE, rail = etat == 3 ? 0xA00A29 : s ? 0x2D2739 : (etat == 0 ? 0xB4ACC2 : etat == 1 ? 0x27AA57 : 0xD6AF12);
+  uint32_t fond = etat == 3 ? ROUGE : s ? cFond : CF[etat], enc = etat == 3 ? 0xFFFFFF : s ? (etat ? CF[etat] : 0xB9B1C7) : ENCRE, rail = etat == 3 ? 0xA00A29 : s ? cPanneau : (etat == 0 ? 0xB4ACC2 : etat == 1 ? 0x27AA57 : 0xD6AF12);
   lv_obj_t *z = boite(p, 0, 0, 622, 600, fond);
-  if (etat) image(z, &im_tache, s || etat == 3 ? enc : 0xFFFFFF, LV_ALIGN_TOP_LEFT, 0, 0, s ? LV_OPA_10 : LV_OPA_20);
+  if (etat && (!s || etat == 3)) image(z, &im_tache, 0xFFFFFF, LV_ALIGN_TOP_LEFT, 0, 0, s ? LV_OPA_10 : LV_OPA_20);
+  if (s && etat != 3) boite(z, 620, 0, 2, 600, cTrait);
   const char *msg = attente ? "Radar non connecté" : E->douteuse ? "Mesure douteuse, recommence" : !etat ? "Prêt à tirer" : etat == 3 ? "Trop rapide, baisse le lanceur" : etat == 2 ? "Trop près de la limite" : "Sous la limite";
   txt(z, &f44, enc, msg, LV_ALIGN_TOP_LEFT, 28, 20);
   if (etat) trouvaille(z);
@@ -229,7 +233,7 @@ static void pageBille(lv_obj_t *p) {
     txt(b, &f44, on ? cFond : cTexte, CAL[i], LV_ALIGN_BOTTOM_MID, 0, -40); txt(b, &f19, on ? cFond : cDoux, DIA[i], LV_ALIGN_BOTTOM_MID, 0, -14);
   }
   txt(p, &f22, cTexte, "Masse d'une bille", LV_ALIGN_TOP_LEFT, 26, 346); txt(p, &f19, cDoux, "Pèse 10 billes et divise par 10", LV_ALIGN_TOP_LEFT, 26, 376);
-  snprintf(t, 48, "%s g", nb(E->l().masse[E->l().cal], 2)); pas(p, 344, t, A_MASSE); boite(p, 26, 420, 860, 2, cPanneau);
+  snprintf(t, 48, "%s g", nb(E->l().masse[E->l().cal], 2)); pas(p, 344, t, A_MASSE); boite(p, 26, 420, 860, 2, cTrait);
   float v = E->nb ? vitesse(*E, E->nb - 1) : E->r.limite / MS2FPS; snprintf(t, 48, "Énergie à %s %s", vit(v), unite()); txt(p, &f22, cTexte, t, LV_ALIGN_TOP_LEFT, 26, 458); snprintf(t, 48, "%s J", nb(joules(*E, v), 1)); txt(p, &f44, cTexte, t, LV_ALIGN_TOP_RIGHT, -26, 444);
 }
 static void pageMeteo(lv_obj_t *p) {
@@ -248,7 +252,7 @@ static void pageMeteo(lv_obj_t *p) {
   for (int i = 0; i < n && i < 3; i++) { lv_obj_t *b = boite(p, 480, 200 + i * 98, 406, 86, 0xFFE066, 12); lv_obj_t *l = txt(b, &f22, ENCRE, a[i], LV_ALIGN_LEFT_MID, 18, 0); lv_obj_set_width(l, 372); lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP); }
   lv_obj_t *l = txt(p, &f19, cDoux, "La météo ne modifie pas la vitesse mesurée. Elle sert à estimer la perte de vitesse en vol.", LV_ALIGN_TOP_LEFT, 480, 520); lv_obj_set_width(l, 406);
 }
-static void reg(lv_obj_t *p, int y, const char *n) { txt(p, &f22, cTexte, n, LV_ALIGN_TOP_LEFT, 26, y + 15); boite(p, 26, y + 65, 860, 2, cPanneau); }
+static void reg(lv_obj_t *p, int y, const char *n) { txt(p, &f22, cTexte, n, LV_ALIGN_TOP_LEFT, 26, y + 15); boite(p, 26, y + 65, 860, 2, cTrait); }
 static const char *pouces(const Canon &c) { static char t[16]; snprintf(t, 16, "%s", nb(c.demiPouces / 2.0f, c.demiPouces & 1)); return t; }
 static const char *decrit(const Canon &c) {        // Deadlywind Fibur-X8, 14 pouces, .684
   static char t[80]; char n[40], i[16] = ""; nomComplet(n, 40, true, c.marque, c.modele); if (c.interieur) snprintf(i, 16, ", .%03d", c.interieur % 1000); snprintf(t, 80, "%s, %s pouces%s", c.marque ? n : "Canon d'origine", pouces(c), i); return t;
@@ -305,7 +309,7 @@ static void pageDetail(lv_obj_t *p) {
   snprintf(t, 64, "Série %d%s", o.n, o.etat & VALIDE ? ", réglage validé" : ""); txt(p, &f44, cTexte, t, LV_ALIGN_TOP_LEFT, 26, 22); bouton(p, 706, 22, 180, "Retour", ACT(A_PAGE, P_CARNET));
   if (o.date) { Jour d = enJour(o.date); snprintf(t, 64, "%s, le %s vers %d h", E->p.l[o.lanceur].nom, quand(o.date), d.h); } else snprintf(t, 64, "%s, sans date", E->p.l[o.lanceur].nom); txt(p, &f22, cDoux, t, LV_ALIGN_TOP_LEFT, 26, 78);
   snprintf(t, 64, "%s %s", vit(o.moy * q), unite()); chiffre(p, 26, 120, "Moyenne", t); chiffre(p, 250, 120, "Mini", vit(o.mini * q)); chiffre(p, 430, 120, "Maxi", vit(o.maxi * q)); chiffre(p, 610, 120, "Écart type", o.tirs > 1 ? nb(o.ecart * q * m, 1) : "—"); snprintf(t, 64, "%d / %d", o.hors, o.tirs); chiffre(p, 752, 120, "Hors limite", t);
-  boite(p, 26, 208, 860, 2, cPanneau);
+  boite(p, 26, 208, 860, 2, cTrait);
   chiffre(p, 26, 222, "Canon", decrit(o.canon));
   chiffre(p, 26, 310, "Réglage", signe(o.vis)); snprintf(t, 64, "%s, %s g", CAL[o.cal % 3], nb(o.masse / 100.0f, 2)); chiffre(p, 250, 310, "Bille", t); chiffre(p, 500, 310, "Gaz", o.co2 ? "CO2" : "Air"); snprintf(t, 64, "%s %s", vit(o.limite / MS2FPS), unite()); chiffre(p, 700, 310, "Limite du jour", t);
   if (o.meteo) snprintf(t, 64, "%s °C", nb(o.T10 / 10.0f, 1)); else snprintf(t, 64, "—"); chiffre(p, 26, 398, "Température", t); if (o.meteo) snprintf(t, 64, "%d %%", o.H); chiffre(p, 250, 398, "Humidité", t); if (o.meteo) snprintf(t, 64, "%d hPa", o.P); chiffre(p, 500, 398, "Pression de l'air", t);
@@ -379,7 +383,7 @@ static void pageReglages(lv_obj_t *p) {
   reg(p, y, "Affichage"); bouton(p, 626, y, 120, "Clair", ACT(A_MODE, 0), !r.sombre); bouton(p, 756, y, 130, "Sombre", ACT(A_MODE, 1), r.sombre); y += 73;
   reg(p, y, "Date"); bouton(p, 676, y, 210, E->maintenant ? quand(E->maintenant) : "À régler", ACT(A_PAGE, P_DATE)); y += 73;
   reg(p, y, "Correction face au chrony de référence"); snprintf(t, 48, "%s%s %%", r.correction > 0 ? "+" : "", nb(r.correction, 1)); pas(p, y, t, A_CORR); y += 73;
-  txt(p, &f19, E->memoireKo ? ROUGE : cDoux, E->memoireKo ? "Mémoire en défaut : les séries ne sont plus enregistrées" : "Version 0.9.1", LV_ALIGN_TOP_LEFT, 26, y + 4);
+  txt(p, &f19, E->memoireKo ? ROUGE : cDoux, E->memoireKo ? "Mémoire en défaut : les séries ne sont plus enregistrées" : "Version 0.9.2", LV_ALIGN_TOP_LEFT, 26, y + 4);
   txt(p, &f19, E->carte == 2 ? ROUGE : cDoux, E->carte == 1 ? "Carte SD : copie à chaque série" : E->carte ? "Carte SD : erreur, vérifie-la" : "Carte SD : absente, mémoire interne seule", LV_ALIGN_TOP_LEFT, 26, y + 32); bouton(p, 546, y, 170, "Lire la carte", ACT(A_CARTE, 0)); bouton(p, 726, y, 160, "Éteindre", ACT(A_ETEINDRE, 0));
 }
 static void ecranCharge() {
@@ -389,7 +393,7 @@ static void ecranCharge() {
   pile(racine, LV_ALIGN_TOP_MID, -4, 470, 300, 64, 5);
 }
 void interfaceDessine() {
-  cFond = E->r.sombre ? 0x17131F : 0xFFFFFF; cTexte = E->r.sombre ? 0xF5F2FA : ENCRE; cDoux = E->r.sombre ? 0xB9B1C7 : 0x5C5568; cPanneau = E->r.sombre ? 0x2D2739 : 0xF1EEF5;
+  cFond = E->r.sombre ? 0x000000 : 0xFFFFFF; cTexte = E->r.sombre ? 0xF5F2FA : ENCRE; cDoux = E->r.sombre ? 0xB9B1C7 : 0x5C5568; cPanneau = E->r.sombre ? 0x080808 : 0xF1EEF5; cTrait = E->r.sombre ? 0x5C5568 : 0xF1EEF5;
   age = NULL; lv_obj_clean(racine);
   if (E->eteint) { ecranCharge(); return; }
   menu(); lv_obj_t *p = boite(racine, 112, 0, 912, 600, cFond);
