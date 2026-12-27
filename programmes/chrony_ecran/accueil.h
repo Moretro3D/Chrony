@@ -8,4 +8,5 @@ struct AccueilSortie {
   void (*deux)(void (*f)(void *, int), void *a);   // execute f(a, 0) et f(a, 1), ensemble si possible, et attend la fin
   bool (*passe)();                  // vrai pour sauter l'animation
 };
-void accueil(const AccueilSortie &s, uint16_t *travail);   // travail : deux images de 1024 x 600 pixels
+static const int ACCUEIL_TRAVAIL = 760000;   // octets de memoire de travail
+void accueil(const AccueilSortie &s, uint16_t *travail);

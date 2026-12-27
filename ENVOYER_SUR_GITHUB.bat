@@ -33,7 +33,7 @@ if errorlevel 1 goto :echec
 %G% add -A
 %G% diff --cached --quiet
 if errorlevel 1 (
-  %G% commit -m "Chrony : ecran 0.9.1, radar 0.3"
+  %G% commit -m "Chrony : ecran 0.9.2, radar 0.3"
   if errorlevel 1 goto :echec
 )
 %G% push -u origin main

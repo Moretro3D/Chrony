@@ -1,4 +1,4 @@
-CHRONY PAINTBALL, ecran version 0.9.1, radar version 0.3
+CHRONY PAINTBALL, ecran version 0.9.2, radar version 0.3
 
 chrony_ecran : programme de l'ecran Waveshare ESP32-S3-Touch-LCD-5B. Bibliotheque : LVGL 8.4.0.
   Arduino IDE, coeur esp32 3.1.x, ESP32S3 Dev Module, Flash 16MB, QIO 80MHz, PSRAM OPI PSRAM,
