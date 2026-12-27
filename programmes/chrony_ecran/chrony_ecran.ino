@@ -217,26 +217,16 @@ static bool appui() {                 // il faut avoir vu le bouton relache avan
   if (!boutonConnu) { boutonConnu = true; memo.putBool("bouton", true); }
   return true;
 }
-struct Aide { void (*f)(void *, int); void *a; TaskHandle_t t; SemaphoreHandle_t va, fini; };
-static Aide aide;
-static void deuxieme(void *) { for (;;) { xSemaphoreTake(aide.va, portMAX_DELAY); if (!aide.f) break; aide.f(aide.a, 1); xSemaphoreGive(aide.fini); } xSemaphoreGive(aide.fini); vTaskDelete(NULL); }
-static void aDeux(void (*f)(void *, int), void *a) {
-  aide.f = f; aide.a = a; if (!aide.t) { f(a, 0); f(a, 1); return; }
-  xSemaphoreGive(aide.va); f(a, 0); xSemaphoreTake(aide.fini, portMAX_DELAY);
-}
 static void animation() {
-  uint16_t *fond = (uint16_t *)ps_malloc(ACCUEIL_TRAVAIL); if (!fond) return;
-  aide.va = xSemaphoreCreateBinary(); aide.fini = xSemaphoreCreateBinary();
-  if (xTaskCreatePinnedToCore(deuxieme, "anim", 8192, NULL, 1, &aide.t, 0) != pdPASS) aide.t = NULL;
+  uint16_t *travail = (uint16_t *)ps_malloc(accueilTravail()); if (!travail) { Serial.println("Animation : pas assez de memoire"); return; }
   static int nb, lentes; static uint32_t debut, avant; nb = lentes = 0; debut = avant = millis();
   static bool leve = false;                           // toucher l'ecran passe l'animation
-  accueil({ [] { return (uint32_t)millis(); }, [] { return tampons[cache]; }, [] { montre(tampons[cache]); cache ^= 1; uint32_t t = millis(); if (nb++ && t - avant > 60) lentes++; avant = t; },
-            aDeux,
-            [] { int x, y; bool p = touche(x, y); if (!p) leve = true; return p && leve; } }, fond);
-  Serial.printf("Animation : %d images en %u ms, %d en retard\n", nb, (unsigned)(avant - debut), lentes);     // la dalle affiche 24 images par seconde
+  bool ok = accueil({ [] { return tampons[cache]; },
+                      [] { montre(tampons[cache]); cache ^= 1; uint32_t t = millis(); if (nb++ && t - avant > 60) lentes++; avant = t; },
+                      [] { int x, y; bool p = touche(x, y); if (!p) leve = true; return p && leve; } }, travail);
+  free(travail);
   lv_disp_get_default()->driver->draw_buf->buf_act = tampons[cache];      // l'interface commence dans l'image cachee, jamais dans celle qu'on voit
-  if (aide.t) { aide.f = NULL; xSemaphoreGive(aide.va); xSemaphoreTake(aide.fini, portMAX_DELAY); aide.t = NULL; }
-  vSemaphoreDelete(aide.va); vSemaphoreDelete(aide.fini); free(fond);
+  Serial.printf("Animation : %s, %d images en %u ms, %d en retard\n", ok ? "ok" : "ABIMEE", nb, (unsigned)(avant - debut), lentes);     // la dalle affiche 24 images par seconde
 }
 static bool demandeArret = false;
 static void eteindre() { demandeArret = true; }
@@ -266,7 +256,7 @@ void setup() {
 #endif
    exio(0, false); relais(false);
   exio(LCD_RST, false); delay(20); exio(LCD_RST, true); delay(50);
-  Serial.printf("\nChrony ecran 0.9.3   extension %s   PSRAM %u Ko\n", ext ? "ok" : "ABSENTE", (unsigned)(ESP.getPsramSize() / 1024));
+  Serial.printf("\nChrony ecran 0.9.4   extension %s   PSRAM %u Ko\n", ext ? "ok" : "ABSENTE", (unsigned)(ESP.getPsramSize() / 1024));
   memo.begin("chrony"); boutonConnu = memo.getBool("bouton", false); Reglages lu; if (memo.getBytesLength("r") == sizeof(lu)) { memo.getBytes("r", &lu, sizeof(lu)); if (lu.version == e.r.version) e.r = lu; }
   static Parc pl; if (memo.getBytesLength("lanceurs") == sizeof(pl)) { memo.getBytes("lanceurs", &pl, sizeof(pl)); if (valide(pl)) e.p = pl; }
   static Carnet cl; if (memo.getBytesLength("series") == sizeof(cl)) { memo.getBytes("series", &cl, sizeof(cl)); if (valide(cl)) e.c = cl; }
