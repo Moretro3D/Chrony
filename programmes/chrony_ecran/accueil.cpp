@@ -1,6 +1,7 @@
 #pragma GCC optimize("O3")
 #include "accueil.h"
 #include <math.h>
+#include <atomic>
 #include <string.h>
 extern "C" const uint16_t logo_px[]; extern "C" const uint8_t tache_a[], tache_l[], halo[]; extern "C" const int16_t tirs[][5]; extern "C" const int nb_tirs;
 // Tout ce qui bouge est calcule en demi-resolution (512 x 300) puis double a l'affichage ; le logo final est redessine en 1024 x 600.
@@ -22,11 +23,14 @@ static float alea(uint32_t s, int k) { return (hasard(s * 7919 + k * 104729 + 1)
 struct Tache { int16_t x, y, r; uint8_t k, m, blanc; uint16_t c; };
 struct Trait { float x0, y0, dx, dy, i2, w; uint16_t c; };             // trainee effilee, de la queue vers la bille
 struct Point { float x, y, r; uint8_t a; uint16_t c; };              // petite bille adoucie, opacite a de 0 a 32
+// Carres a redessiner. BOUGE : maintenant, puis deux images plus tard, quand la meme image de la dalle revient et qu'il faut effacer.
+// RESTE : le fond a change pour de bon, il faut aussi l'ecrire dans l'autre image, au tour suivant.
+enum { BOUGE = 1, RESTE = 1 | 8, A_FAIRE = 1 | 4 | 16, SUITE = 2 | 4 | 16 };
 static uint8_t sale[CW * CH];
-static void marque(int x0, int y0, int x1, int y1) {
+static void marque(int x0, int y0, int x1, int y1, int quoi = BOUGE) {
   if (x1 < 0 || y1 < 0 || x0 >= W || y0 >= H) return;
   x0 = x0 < 0 ? 0 : x0 / C; y0 = y0 < 0 ? 0 : y0 / C; x1 = x1 >= W ? CW - 1 : x1 / C; y1 = y1 >= H ? CH - 1 : y1 / C;
-  for (int j = y0; j <= y1; j++) for (int i = x0; i <= x1; i++) sale[j * CW + i] |= 1;
+  for (int j = y0; j <= y1; j++) for (int i = x0; i <= x1; i++) sale[j * CW + i] |= quoi;
 }
 static void tache(const Tache &o, uint16_t *b, int cx, int cy) {
   int x0 = o.x - o.r > cx ? o.x - o.r : cx, x1 = o.x + o.r < cx + C ? o.x + o.r : cx + C, y0 = o.y - o.r > cy ? o.y - o.r : cy, y1 = o.y + o.r < cy + C ? o.y + o.r : cy + C;
@@ -91,14 +95,22 @@ static void prepareHalo(uint16_t *z) {
   memset(eclaire, 0, sizeof(eclaire));
   for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if ((z[y * W + x] = avecHalo(2 * x, 2 * y, logo(x, y), trame(x, y)))) eclaire[y / C * CW + x / C] = 1;
 }
-static void imageNette(uint16_t *fb, int part) {       // logo final en pleine resolution, une ligne sur deux par coeur
-  for (int y = part; y < EH; y += 2) for (int x = 0; x < EW; x++) {
-    int i = x - ELX, j = y - ELY; fb[y * EW + x] = avecHalo(x, y, i >= 0 && j >= 0 && i < ELW && j < ELH ? logo_px[j * ELW + i] : 0, trame(x, y));
+static void carresNets(uint16_t *fb, int j) {           // logo final en pleine resolution, une rangee de carres ; le reste est deja noir
+  for (int i = 0; i < CW; i++) if (eclaire[j * CW + i]) for (int y = 2 * j * C; y < 2 * (j + 1) * C && y < EH; y++) for (int x = 2 * i * C; x < 2 * (i + 1) * C; x++) {
+    int u = x - ELX, v = y - ELY; fb[y * EW + x] = avecHalo(x, y, u >= 0 && v >= 0 && u < ELW && v < ELH ? logo_px[v * ELW + u] : 0, trame(x, y));
   }
+}
+// Les deux coeurs prennent les rangees une par une.
+// Quand presque tout est de la copie (allumage, reflet, logo net), un seul coeur travaille, celui qui alimente la dalle :
+// a deux, la PSRAM sature et des bandes de l'image s'affichent au mauvais endroit (vu sur la vraie carte avec la 0.9.2).
+template <class F> static void rangees(const AccueilSortie &s, F &f, bool seul) {
+  if (seul) { for (int j = 0; j < CH; j++) f(j); return; }
+  struct Lot { F &f; std::atomic<int> j; } l{f, {0}};
+  s.deux([](void *p, int) { Lot &l = *(Lot *)p; for (int j; (j = l.j++) < CH;) l.f(j); }, &l);
 }
 void accueil(const AccueilSortie &s, uint16_t *travail) {
   uint16_t *fond = travail, *lueur = fond + W * H; petit = lueur + W * H; petit_a = (uint8_t *)(petit + LW * LH); petit_l = petit_a + 6 * N * N;
-  memset(fond, 0, W * H * 2); memset(sale, 0xFF, sizeof(sale)); prepareImages(); prepareHalo(lueur);
+  memset(fond, 0, W * H * 2); memset(sale, RESTE, sizeof(sale)); prepareImages(); prepareHalo(lueur);
   static uint8_t cuit[MAXT]; memset(cuit, 0, sizeof(cuit)); static Tache T[MAXT]; static Point P[700]; static Trait Q[60];
   const int nt = nb_tirs < MAXT ? nb_tirs : MAXT, FIN = tirs[nt - 1][0] + VOL + 60; int images = 0; bool monte = false; uint32_t t0 = s.ms();
   while (!s.passe()) {
@@ -139,7 +151,7 @@ void accueil(const AccueilSortie &s, uint16_t *travail) {
             for (int j = 0; j < n; j++) memcpy(fond + (cy + j) * W + cx, z + j * C, C * 2);
           }
         }
-        marque(b.x - b.r - 1, b.y - b.r - 1, b.x + b.r + 1, b.y + b.r + 1);
+        marque(b.x - b.r - 1, b.y - b.r - 1, b.x + b.r + 1, b.y + b.r + 1, cuit[i] ? RESTE : BOUGE);
       }
       if (d < GOUTTE) for (int k = 0; k < NG && nP < 690; k++) {     // fines gouttes projetees
         float an = 6.2832f * alea(i, 20 + k), v = 35 + 95 * alea(i, 30 + k), u = d / 1000.0f, fr = (1 - expf(-5 * u)) / 5, r = .45f + .85f * alea(i, 40 + k);
@@ -150,19 +162,23 @@ void accueil(const AccueilSortie &s, uint16_t *travail) {
     // Allumage : le logo complet monte, avec son halo
     float fa = (t - FIN) / (float)ALLUME; fa = fa < 0 ? 0 : fa > 1 ? 1 : fa; int fin = (int)(32 * fa * fa * (3 - 2 * fa) + .01f);
     int band = t < FIN + ALLUME - 150 ? -9999 : (t - FIN - ALLUME + 150) * (LW + LH / 2 + 100) / REFLET - 50;
-    if (fin && !monte) { for (int k = 0; k < CW * CH; k++) sale[k] |= eclaire[k]; monte = fin == 32; }     // le reste de l'ecran est noir
-    if (band > -9999 && band < LW + LH / 2 + 80) marque(LX, LY, LX + LW - 1, LY + LH - 1);
+    if (fin && !monte) { for (int k = 0; k < CW * CH; k++) if (eclaire[k]) sale[k] |= fin == 32 ? RESTE : BOUGE; monte = fin == 32; }     // le reste de l'ecran est noir
+    if (band > -9999) for (int j = LY / C; j <= (LY + LH - 1) / C; j++) for (int i = LX / C; i <= (LX + LW - 1) / C; i++) {     // seuls les carres sous le reflet
+      int q = i * C + C / 2 - LX + (j * C + C / 2 - LY) / 2 - band; if (q > -28 - C && q < 28 + C) sale[j * CW + i] |= 1;
+    }
     uint16_t *fb = s.tampon();
-    auto lignes = [&](int part) { uint16_t z[C * C];        // un coeur fait les rangees paires, l'autre les impaires
-    for (int j = part; j < CH; j += 2) { int16_t ici[700]; int nI = 0;       // gouttes qui touchent cette rangee
+    auto ligne = [&](int j) { uint16_t z[C * C];
+    int16_t ici[700], iT[MAXT], iQ[60]; int nI = 0, mT = 0, mQ = 0; const int ya = j * C, yb = ya + C;       // ce qui touche cette rangee
     for (int k = 0; k < nP; k++) if (P[k].y + P[k].r + 1 >= j * C && P[k].y - P[k].r - 1 < j * C + C) ici[nI++] = k;
+    for (int k = 0; k < nT; k++) if (T[k].y + T[k].r > ya && T[k].y - T[k].r < yb) iT[mT++] = k;
+    for (int k = 0; k < nQ; k++) { const Trait &o = Q[k]; float y1 = o.y0 + o.dy, w = o.w + 2; if (fmaxf(o.y0, y1) + w >= ya && fminf(o.y0, y1) - w <= yb) iQ[mQ++] = k; }
     for (int i = 0; i < CW; i++) {
-      uint8_t &m = sale[j * CW + i]; if (!m) continue;
+      uint8_t &m = sale[j * CW + i]; if (!m) continue; const bool faire = m & A_FAIRE; m = (m << 1) & SUITE; if (!faire) continue;
       int cx = i * C, cy = j * C, n = H - cy < C ? H - cy : C; const uint16_t *src = fin == 32 ? lueur : fond;
       for (int y = 0; y < n; y++) memcpy(z + y * C, src + (cy + y) * W + cx, C * 2);
       if (fin && fin < 32) for (int y = 0; y < n; y++) { const uint16_t *l = lueur + (cy + y) * W + cx; for (int x = 0; x < C; x++) z[y * C + x] = mel(z[y * C + x], l[x], fin); }
-      for (int k = 0; k < nT; k++) tache(T[k], z, cx, cy);
-      for (int k = 0; k < nQ; k++) trait(Q[k], z, cx, cy);
+      for (int k = 0; k < mT; k++) tache(T[iT[k]], z, cx, cy);
+      for (int k = 0; k < mQ; k++) trait(Q[iQ[k]], z, cx, cy);
       for (int k = 0; k < nI; k++) { const Point &p = P[ici[k]]; if (p.x + p.r + 1 >= cx && p.x - p.r - 1 < cx + C) point(p, z, cx, cy); }
       if (band > -9999) for (int y = 0; y < n; y++) for (int x = 0; x < C; x++) {
         int q = cx + x - LX + (cy + y - LY) / 2 - band; q = q < 0 ? -q : q; if (q >= 28) continue;
@@ -173,16 +189,15 @@ void accueil(const AccueilSortie &s, uint16_t *travail) {
         uint32_t d[C]; for (int x = 0; x < C; x++) d[x] = z[y * C + x] * 0x10001u;
         uint16_t *l = fb + 2 * (cy + y) * EW + 2 * cx; memcpy(l, d, sizeof(d)); memcpy(l + EW, d, sizeof(d));
       }
-      m = (m << 1) & 7;                               // a refaire aussi dans les deux images suivantes
-    } } };
-    s.deux([](void *f, int part) { (*(decltype(lignes) *)f)(part); }, &lignes);
+    } };
+    rangees(s, ligne, fin > 0 || images < 3);
     s.montre(); images++;
   }
-  // Rien ne bouge plus : logo en pleine resolution dans les deux images de la dalle, puis pause. Nombre pair d'images, comme l'attend l'interface.
-  uint32_t fin = 0; auto nette = [&](int part) { imageNette(s.tampon(), part); };
-  for (int k = 0; !s.passe(); k++) {
-    if (k >= 2 && images % 2 == 0 && s.ms() - fin > (uint32_t)TENUE) break;
-    if (k < 2) s.deux([](void *f, int part) { (*(decltype(nette) *)f)(part); }, &nette);
+  // Rien ne bouge plus : logo en pleine resolution dans les deux images de la dalle, puis pause.
+  uint32_t fin = 0; const bool saute = !monte; auto nette = [&](int j) { carresNets(s.tampon(), j); };
+  for (int k = 0; !saute && !s.passe(); k++) {
+    if (k >= 2 && s.ms() - fin > (uint32_t)TENUE) break;
+    if (k < 2) rangees(s, nette, true);
     s.montre(); images++; if (!k) fin = s.ms();
   }
 }
