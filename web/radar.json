@@ -1,25 +1,25 @@
 {
  "name": "Chrony, programme du radar",
- "version": "0.3",
+ "version": "0.4",
  "new_install_prompt_erase": true,
  "builds": [
   {
    "chipFamily": "ESP32-S3",
    "parts": [
     {
-     "path": "firmware/radar-0.3-boot.bin",
+     "path": "firmware/radar-0.4-boot.bin",
      "offset": 0
     },
     {
-     "path": "firmware/radar-0.3-part.bin",
+     "path": "firmware/radar-0.4-part.bin",
      "offset": 32768
     },
     {
-     "path": "firmware/radar-0.3-app0.bin",
+     "path": "firmware/radar-0.4-app0.bin",
      "offset": 57344
     },
     {
-     "path": "firmware/radar-0.3-app.bin",
+     "path": "firmware/radar-0.4-app.bin",
      "offset": 65536
     }
    ]
