@@ -1,4 +1,4 @@
-/*  Chrony paintball, programme du radar (CDM324), version 0.3
+/*  Chrony paintball, programme du radar (CDM324), version 0.4
     Mesure la vitesse et l'envoie a l'ecran par RS485. Le moniteur serie garde toutes les commandes de test.
     MAX3485 : DI = GPIO17, RO = GPIO18, DE et RE ensemble = GPIO16
     Carte : ESP32-S3, coeur Arduino "esp32" 3.x, moniteur serie 115200 bauds
@@ -8,12 +8,14 @@
     Commandes (moniteur serie) :
       b  mode bille (130 a 400 fps)       m  mode main (1 a 10 m/s)
       n  niveau : bruit et saturation     t  signal de test GPIO5 marche/arret
-      c  mesure la cadence reelle du convertisseur  */
-#include <Wire.h>
+      c  mesure la cadence reelle du convertisseur
+      e  enregistre le signal brut de chaque tir, marche/arret (arret au demarrage)
+      l  ecoute 10 s, puis affiche le moment le plus fort (pour un tir manque)  */
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
 #ifdef ARDUINO
+#include <Wire.h>
 #include "esp_adc/adc_continuous.h"
 #include "esp_timer.h"
 #endif
@@ -158,6 +160,35 @@ static Mesure analyse(const uint16_t *x, int n, float vmin, float vmax) {
   return { (pic + dec) * FS / n / HZ_PAR_MS * CORR, 10 * log10f(mag_[pic] / bruit) };
 }
 
+// ---------- Signal brut ----------
+const int N_BRUT = 8192, L_BRUT = 64;       // 102 ms gardees, 64 mesures par ligne
+
+// Une ligne "#B debut mesures controle" : 3 chiffres hexadecimaux par mesure, controle = XOR des caracteres
+static void ligneBrut(char *s, int debut, const uint16_t *x, int m) {
+  static const char H[] = "0123456789ABCDEF";
+  int p = sprintf(s, "#B %05d ", debut); uint8_t c = 0;
+  for (int i = 0; i < m; i++) for (int d = 8; d >= 0; d -= 4) { char h = H[(x[i] >> d) & 15]; s[p++] = h; c ^= h; }
+  sprintf(s + p, " %02X", c);
+}
+
+// Cherche dans un long enregistrement le moment qui ressort le plus du bruit habituel de chaque frequence.
+// Un parasite permanent est donc ignore. Renvoie le milieu de ce moment, force = ecart en dB
+static int cherche(const uint16_t *x, int n, float *force, void (*entretemps)() = NULL) {
+  static float moy[N_BILLE / 2]; int nb = 0, ou = 0; float best = -1e9f;
+  memset(moy, 0, sizeof(moy));
+  int a = (int)(V_MIN * HZ_PAR_MS * N_BILLE / FS), b = (int)(V_MAX * HZ_PAR_MS * N_BILLE / FS) + 1;
+  if (b > N_BILLE / 2 - 2) b = N_BILLE / 2 - 2;
+  for (int i = 0; i + N_BILLE <= n; i += N_BILLE / 2, nb++) {
+    analyse(x + i, N_BILLE, V_MIN, V_MAX); if (entretemps) entretemps();
+    for (int k = a; k <= b; k++) moy[k] += log10f(mag_[k]);
+  }
+  for (int i = 0; i + N_BILLE <= n; i += N_BILLE / 2) {
+    analyse(x + i, N_BILLE, V_MIN, V_MAX); if (entretemps) entretemps();
+    for (int k = a; k <= b; k++) { float e = log10f(mag_[k]) - moy[k] / nb; if (e > best) { best = e; ou = i + N_BILLE / 2; } }
+  }
+  *force = 10 * best; return ou;
+}
+
 // ---------- Materiel ----------
 #ifdef ARDUINO
 const int PIN_DI = 17, PIN_RO = 18, PIN_DE = 16;
@@ -171,6 +202,9 @@ static bool testOn = false, cadenceOk = true;
 static uint32_t numero = 0, perdus = 0;
 static volatile bool deborde = false;
 static Suivi suivi;
+static bool enregistre = false, coupe = false;
+static uint16_t anneau[N_BRUT]; static uint32_t nAnneau = 0;      // les 102 dernieres ms
+static uint16_t *longue = NULL; static int nLongue = 0, maxLongue = 0;   // ecoute de 10 s
 
 // ---------- Liaison avec l'ecran ----------
 // $V,numero,instant_ms,vitesse_cm_s,ecart_pour_mille,mesures*SS   $D,numero*SS   $H,debordements,cadence*SS
@@ -233,8 +267,55 @@ static void mesureCadence() {
   deborde = false; rempli = 0; suivi.efface();
 }
 
+// Pendant l'affichage le radar n'ecoute pas : on arrete le convertisseur, puis on repart a neuf
+static void reprend() {
+  ESP_ERROR_CHECK(adc_continuous_flush_pool(adc));      // jette les anciennes mesures
+  deborde = false; rempli = 0; nAnneau = 0; suivi.efface();
+  ESP_ERROR_CHECK(adc_continuous_start(adc));
+}
+// x : tampon tournant de "taille" mesures, lu a partir de "debut"
+static void afficheBrut(const char *nom, const uint16_t *x, uint32_t debut, int n, int taille) {
+  static char s[16 + 3 * L_BRUT + 8]; uint16_t v[L_BRUT];
+  Serial.printf("#BRUT %s %.1f %d %.3f\n", nom, FS, n, HAUTEUR);
+  for (int i = 0; i < n; i += L_BRUT) {
+    int m = n - i < L_BRUT ? n - i : L_BRUT;
+    for (int k = 0; k < m; k++) v[k] = x[(debut + i + k) % taille];
+    ligneBrut(s, i, v, m); Serial.println(s);
+    battement();                                        // l'ecran sait que le radar est toujours la
+  }
+  Serial.println("#FIN");
+}
+static void afficheTir() {
+  adc_continuous_stop(adc);
+  char nom[16]; snprintf(nom, 16, "%lu", (unsigned long)numero);
+  int n = nAnneau < N_BRUT ? nAnneau : N_BRUT;
+  afficheBrut(nom, anneau, nAnneau - n, n, N_BRUT);
+  Serial.println("Enregistre. Tu peux tirer la bille suivante.");
+  reprend(); coupe = true;                    // le bloc en cours est perime
+}
+static void ecouteLongue() {
+  mode = 'b'; rempli = 0; suivi.efface();
+  maxLongue = 800000; longue = (uint16_t *)ps_malloc(maxLongue * 2);
+  if (!longue) { maxLongue = 65536; longue = (uint16_t *)malloc(maxLongue * 2); }
+  if (!longue) { Serial.println("Pas assez de memoire pour cette ecoute"); return; }
+  nLongue = 0; Serial.printf("J'ecoute pendant %.1f s : tire UNE bille maintenant\n", maxLongue / FS);
+}
+static void finEcoute() {
+  adc_continuous_stop(adc);
+  Serial.println("Fin de l'ecoute, je cherche. Ne tire pas.");
+  float force; int ou = cherche(longue, nLongue, &force, battement), d = ou - N_BRUT / 2;
+  if (d > nLongue - N_BRUT) d = nLongue - N_BRUT;
+  if (d < 0) d = 0;
+  Serial.printf("Moment le plus fort : a %.2f s, %.0f dB au-dessus du bruit habituel\n", ou / FS, force);
+  afficheBrut("ecoute", longue, d, nLongue < N_BRUT ? nLongue : N_BRUT, nLongue);
+  free(longue); longue = NULL;
+  Serial.println("Enregistre.");
+  reprend();
+}
+
 static void aide() {
   Serial.println("\nb = bille   m = main   n = niveau   t = signal de test (GPIO5)   c = cadence");
+  Serial.printf("e = enregistrer chaque tir (%s)   l = ecouter 10 s, pour un tir manque\n", enregistre ? "MARCHE" : "arret");
   Serial.printf("Mode actuel : %c\n", mode);
 }
 
@@ -280,6 +361,7 @@ static void traite() {
       for (int i = 0; i < suivi.n; i++)
         Serial.printf("   %5.1f ms  %6.1f fps  %4.1f dB\n", i * PAS_BILLE * 1000.0f / FS, suivi.m[i].v * FPS, suivi.m[i].db);
       suivi.efface();
+      if (enregistre) { afficheTir(); return; }
     } else if (r == 2) {
       Serial.printf("Signal continu a %.0f Hz (%.1f fps) : pas une bille\n", x.v / CORR * HZ_PAR_MS, x.v * FPS);
     }
@@ -301,17 +383,24 @@ void loop() {
   battement();
   while (Serial.available()) {
     char c = Serial.read();
+    if (longue) continue;                       // ecoute en cours : on attend la fin
     if (c == 'b' || c == 'm' || c == 'n') { mode = c; rempli = 0; suivi.efface(); aide(); }
     if (c == 'c') mesureCadence();
+    if (c == 'e') { enregistre = !enregistre; Serial.printf("Enregistrement de chaque tir : %s\n", enregistre ? "MARCHE" : "arret"); }
+    if (c == 'l') ecouteLongue();
     if (c == 't') { testOn = !testOn; ledcWrite(PIN_TEST, testOn ? 128 : 0); Serial.printf("Signal de test : %s\n", testOn ? "MARCHE" : "arret"); }
   }
-  if (deborde) { deborde = false; perdus++; rempli = 0; suivi.efface(); }
+  if (deborde) { deborde = false; perdus++; rempli = 0; nAnneau = 0; suivi.efface();
+    if (longue) { nLongue = 0; Serial.println("Mesures perdues, l'ecoute repart de zero"); } }
   uint32_t lus = 0;
   if (adc_continuous_read(adc, brut, sizeof(brut), &lus, 20) != ESP_OK) return;
   for (uint32_t i = 0; i + SOC_ADC_DIGI_RESULT_BYTES <= lus; i += SOC_ADC_DIGI_RESULT_BYTES) {
     auto *d = (adc_digi_output_data_t *)&brut[i];
-    tampon[rempli++] = d->type2.data;
-    if (rempli >= (mode == 'b' ? N_BILLE : N_MAIN)) traite();
+    uint16_t v = d->type2.data;
+    if (longue) { longue[nLongue++] = v; if (nLongue >= maxLongue) { finEcoute(); return; } continue; }
+    if (enregistre) { anneau[nAnneau % N_BRUT] = v; nAnneau++; }
+    tampon[rempli++] = v;
+    if (rempli >= (mode == 'b' ? N_BILLE : N_MAIN)) { traite(); if (coupe) { coupe = false; return; } }
   }
 }
 #endif
